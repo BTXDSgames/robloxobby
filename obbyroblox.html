@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Roblox Obby 2D - ¡Edición Ultra Compatible!</title>
+    <style>
+        body {
+            margin: 0; padding: 0; background-color: #0f172a;
+            display: flex; flex-direction: column; align-items: center;
+            font-family: 'Segoe UI', sans-serif; color: white;
+            overflow: hidden;
+        }
+        #ui {
+            width: 800px; display: flex; justify-content: space-between;
+            margin-top: 15px; font-size: 20px; font-weight: bold;
+        }
+        canvas {
+            background-color: #bae6fd; /* Cielo azul claro */
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border-radius: 12px; border: 4px solid #334155;
+            margin-top: 10px;
+        }
+        #controls-info {
+            margin-top: 15px; color: #94a3b8; text-align: center; font-size: 14px;
+        }
+        .key { background: #334155; padding: 2px 8px; border-radius: 4px; color: #38bdf8; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div>ROBLOX 2D OBBY</div>
+        <div>Puntos: <span id="score" style="color: #facc15;">0</span></div>
+    </div>
+
+    <canvas id="gameCanvas" width="800" height="450"></canvas>
+
+    <div id="controls-info">
+        Controles: <span class="key">A</span> Izquierda | <span class="key">D</span> Derecha | <span class="key">W</span> o <span class="key">Espacio</span> para Saltar
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let score = 0;
+
+        // --- PROPIEDADES DEL AVATAR (NOOB) ---
+        let player = {
+            x: 50,
+            y: 300,
+            width: 30,
+            height: 45,
+            vx: 0,
+            vy: 0,
+            speed: 5,
+            gravity: 0.5,
+            jumpForce: -11.5,
+            grounded: false
+        };
+
+        // --- COORDENADAS DE LOS BLOQUES DEL OBBY ---
+        let platforms = [
+            { x: 0, y: 380, width: 120, height: 70, color: "#64748b" },    // Base inicio
+            { x: 190, y: 330, width: 70, height: 20, color: "#ef4444" },   // Bloque Rojo
+            { x: 320, y: 280, width: 70, height: 20, color: "#3b82f6" },   // Bloque Azul
+            { x: 450, y: 240, width: 70, height: 20, color: "#10b981" },   // Bloque Verde
+            { x: 570, y: 200, width: 70, height: 20, color: "#f59e0b" },   // Bloque Naranja
+            { x: 690, y: 160, width: 110, height: 290, color: "#facc15" }  // Meta Dorada
+        ];
+
+        // --- SISTEMA DE TECLADO ---
+        let keys = {};
+        window.addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; });
+        window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+        // --- DIBUJAR AL PERSONAJE (NOOB ARTICULADO EN 2D) ---
+        function drawPlayer() {
+            // Torso (Azul)
+            ctx.fillStyle = "#0284c7";
+            ctx.fillRect(player.x + 5, player.y + 15, 20, 18);
+
+            // Cabeza (Amarilla)
+            ctx.fillStyle = "#ffeb3b";
+            ctx.fillRect(player.x + 9, player.y, 12, 15);
+
+            // Brazos (Amarillos)
+            ctx.fillStyle = "#ffeb3b";
+            ctx.fillRect(player.x, player.y + 15, 5, 15); // Izquierdo
+            ctx.fillRect(player.x + 25, player.y + 15, 5, 15); // Derecho
+
+            // Piernas (Verdes)
+            ctx.fillStyle = "#22c55e";
+            ctx.fillRect(player.x + 5, player.y + 33, 8, 12); // Izquierda
+            ctx.fillRect(player.x + 17, player.y + 33, 8, 12); // Derecha
+            
+            // Cara de Noob (Ojos y boca pixelados)
+            ctx.fillStyle = "#000000";
+            ctx.fillRect(player.x + 11, player.y + 4, 2, 2);
+            ctx.fillRect(player.x + 17, player.y + 4, 2, 2);
+            ctx.fillRect(player.x + 12, player.y + 10, 6, 2);
+        }
+
+        // --- DIBUJAR EL ESCENARIO ---
+        function drawScene() {
+            // Limpiar pantalla con el fondo celeste del cielo
+            ctx.fillStyle = "#bae6fd";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Nubes decorativas en el cielo
+            ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+            ctx.beginPath();
+            ctx.arc(200, 80, 30, 0, Math.PI * 2); ctx.arc(230, 70, 40, 0, Math.PI * 2); ctx.arc(260, 80, 30, 0, Math.PI * 2);
+            ctx.arc(550, 100, 25, 0, Math.PI * 2); ctx.arc(580, 90, 35, 0, Math.PI * 2); ctx.arc(610, 100, 25, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Dibujar las plataformas flotantes
+            platforms.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, p.width, p.height);
+                
+                // Línea superior brillante para dar efecto 3D/Roblox
+                ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+                ctx.fillRect(p.x, p.y, p.width, 4);
+            });
+        }
+
+        // --- ACTUALIZAR FÍSICAS Y MECÁNICAS ---
+        function update() {
+            // Movimiento lateral
+            if (keys['a'] || keys['arrowleft']) {
+                player.vx = -player.speed;
+            } else if (keys['d'] || keys['arrowright']) {
+                player.vx = player.speed;
+            } else {
+                player.vx = 0;
+            }
+
+            // Aplicar gravedad continuamente
+            player.vy += player.gravity;
+
+            // Salto (Solo si está tocando un bloque)
+            if ((keys['w'] || keys[' '] || keys['arrowup']) && player.grounded) {
+                player.vy = player.jumpForce;
+                player.grounded = false;
+            }
+
+            // Aplicar posiciones tentativas
+            player.x += player.vx;
+            player.y += player.vy;
+
+            // Evitar salir por la izquierda de la pantalla
+            if (player.x < 0) player.x = 0;
+
+            // CONTROL DE COLISIONES CON LOS BLOQUES
+            player.grounded = false;
+
+            platforms.forEach(p => {
+                // Comprobar si el Noob intersecta con el bloque actual
+                if (player.x + player.width > p.x &&
+                    player.x < p.x + p.width &&
+                    player.y + player.height > p.y &&
+                    player.y < p.y + p.height) {
+                    
+                    // Si cae desde arriba del bloque, aterriza con éxito
+                    if (player.vy > 0 && player.y + player.height - player.vy <= p.y + 6) {
+                        player.y = p.y - player.height;
+                        player.vy = 0;
+                        player.grounded = true;
+
+                        // Si toca la meta dorada final, ¡Gana punto y reinicia!
+                        if(p.color === "#facc15") {
+                            score++;
+                            document.getElementById('score').innerText = score;
+                            resetPlayer(true);
+                        }
+                    }
+                }
+            });
+
+            // RESPONDEDOR DE CAÍDA AL VACÍO
+            if (player.y > canvas.height) {
+                resetPlayer(false);
+            }
+        }
+
+        // --- RESETEAR AL JUGADOR ---
+        function resetPlayer(won) {
+            player.x = 50;
+            player.y = 300;
+            player.vx = 0;
+            player.vy = 0;
+            player.grounded = false;
+            if(!won && score > 0) {
+                // Penalización ligera por caerse
+                score--;
+                document.getElementById('score').innerText = score;
+            }
+        }
+
+        // --- BUCLE PRINCIPAL DEL JUEGO ---
+        function gameLoop() {
+            update();
+            drawScene();
+            drawPlayer();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Iniciar inmediatamente
+        gameLoop();
+    </script>
+</body>
+</html>
